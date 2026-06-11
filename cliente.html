@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GarageFlow | Área de Cliente</title>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --glass: rgba(30, 41, 59, 0.75);
+            --accent: #10b981;
+            --blue: #3b82f6;
+            --text-muted: #cbd5e1;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: radial-gradient(circle at top right, #1e293b, #0f172a);
+            color: #ffffff;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; margin: 0; padding: 20px;
+        }
+        .container {
+            width: 100%; max-width: 480px;
+            background: var(--glass);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 28px; padding: 35px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+            text-align: center;
+            position: relative;
+        }
+
+        /* ── BOTONES SUPERIORES ── */
+        .top-bar {
+            position: absolute; top: 16px; right: 16px;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .btn-refresh {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: white; border-radius: 50%;
+            width: 38px; height: 38px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: 0.3s;
+        }
+        .btn-refresh:hover { background: rgba(255,255,255,0.15); transform: rotate(180deg); }
+
+        /* ── SELECTOR DE IDIOMA (igual que index.html) ── */
+        .lang-switcher {
+            display: flex; align-items: center; gap: 8px;
+            padding: 6px 10px; border-radius: 12px;
+            background: rgba(15,23,42,0.88);
+            border: 1px solid rgba(148,163,184,0.18);
+            color: var(--text-muted);
+        }
+        .lang-switcher label {
+            margin: 0; font-size: 0.7rem; letter-spacing: 0.7px;
+            text-transform: uppercase; font-weight: 700;
+        }
+        .language-select-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .language-flag {
+            position: absolute;
+            left: 10px;
+            width: 26px;
+            height: 18px;
+            border-radius: 3px;
+            border: 1px solid rgba(255,255,255,0.5);
+            box-shadow: 0 0 0 1px rgba(0,0,0,0.18);
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 1;
+        }
+        .language-flag.flag-es {
+            background: linear-gradient(to bottom, #aa151b 0 25%, #f1bf00 25% 75%, #aa151b 75% 100%);
+        }
+        .language-flag.flag-en {
+            /* Union Jack (Reino Unido) */
+            background:
+                linear-gradient(to bottom, transparent 42%, #C8102E 42% 58%, transparent 58%),
+                linear-gradient(to right,  transparent 42%, #C8102E 42% 58%, transparent 58%),
+                linear-gradient(to bottom, transparent 34%, #fff 34% 66%, transparent 66%),
+                linear-gradient(to right,  transparent 34%, #fff 34% 66%, transparent 66%),
+                linear-gradient(to bottom right, transparent 43%, #fff 43% 57%, transparent 57%),
+                linear-gradient(to bottom left,  transparent 43%, #fff 43% 57%, transparent 57%),
+                #012169;
+        }
+        .language-flag.flag-fr {
+            background: linear-gradient(to right, #002395 0 33%, #ffffff 33% 66%, #ed2939 66% 100%);
+        }
+        .lang-switcher select {
+            background: rgba(15,23,42,0.96);
+            border: 1px solid rgba(148,163,184,0.25);
+            color: #f1f5f9; border-radius: 10px;
+            padding: 6px 28px 6px 42px; font-size: 0.76rem; font-weight: 700;
+            cursor: pointer; outline: none;
+            min-width: 76px; text-align: center;
+            color: transparent;
+        }
+        .lang-switcher select option { color: #f1f5f9; }
+
+        .header { padding-top: 20px; }
+        .header h1 { font-size: 1.8rem; margin: 10px 0; letter-spacing: -0.5px; }
+        .header p { color: var(--text-muted); font-size: 1rem; margin-bottom: 30px; }
+
+        .search-box input {
+            width: 100%; background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 14px; padding: 18px;
+            color: white; font-size: 1.2rem; text-align: center;
+            text-transform: uppercase; outline: none; transition: 0.3s;
+            margin-bottom: 15px;
+        }
+        .search-box input:focus { border-color: var(--blue); }
+        .btn-search {
+            width: 100%; background: var(--blue);
+            color: white; border: none; border-radius: 14px;
+            padding: 18px; font-weight: 700; cursor: pointer;
+            transition: 0.3s; font-size: 1.1rem;
+        }
+        .btn-search:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+        #result-card { display: none; margin-top: 30px; animation: slideUp 0.5s ease-out; }
+        .timeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 30px 0; }
+        .step { opacity: 0.25; transition: 0.5s; font-size: 0.75rem; font-weight: 800; }
+        .step i { display: block; margin: 0 auto 10px auto; }
+        .step.active { opacity: 1; color: var(--blue); }
+        .step.completed { opacity: 1; color: var(--accent); }
+
+        .info-card {
+            background: rgba(255,255,255,0.04);
+            border-radius: 20px; padding: 25px; text-align: left;
+            border: 1px solid rgba(255,255,255,0.05); margin-bottom: 20px;
+        }
+        .label { color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; margin-bottom: 6px; }
+        .value { font-weight: 700; font-size: 1.2rem; color: #fff; margin-bottom: 18px; }
+        .progress-bar-bg { background: rgba(255,255,255,0.1); height: 12px; border-radius: 6px; overflow: hidden; margin-bottom: 15px; }
+        .progress-bar-fill { height: 100%; background: var(--blue); width: 0%; transition: 1.5s cubic-bezier(0.4,0,0.2,1); }
+
+        @keyframes slideUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+        .error-msg { color: #f87171; font-size: 0.9rem; margin-top: 15px; display: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- Barra superior: refresco + idioma -->
+    <div class="top-bar">
+        <button class="btn-refresh" onclick="location.reload()" title="Recargar" data-i18n-title="cli_refresh_title">
+            <i data-lucide="rotate-cw" style="width:18px;height:18px;"></i>
+        </button>
+        <div class="lang-switcher">
+            <label for="language-select" data-i18n="lang_label">LANG</label>
+            <span class="language-select-wrap">
+                <span id="language-flag" class="language-flag flag-es" aria-hidden="true"></span>
+                <select id="language-select" onchange="cambiarIdioma(this.value)" aria-label="Idioma">
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                </select>
+            </span>
+        </div>
+    </div>
+
+    <div class="header">
+        <i data-lucide="shield-check" style="width:44px;height:44px;color:var(--blue);"></i>
+        <h1>GarageFlow <span style="color:var(--accent);">PRO</span></h1>
+        <p data-i18n="cli_subtitle">Consulta el estado de tu vehículo</p>
+    </div>
+
+    <div class="search-box">
+        <input type="text" id="userInput" data-i18n-placeholder="cli_input_ph" placeholder="Matrícula o DNI" autocomplete="off">
+        <button class="btn-search" onclick="buscarCoche()" data-i18n="cli_btn_search">Consultar</button>
+        <p id="errorTxt" class="error-msg" data-i18n="cli_not_found">No se han encontrado datos.</p>
+    </div>
+
+    <div id="result-card">
+        <div class="timeline">
+            <div id="step1" class="step"><i data-lucide="clipboard-list" style="width:24px;height:24px;"></i><span data-i18n="cli_step_reception">RECEPCIÓN</span></div>
+            <div id="step2" class="step"><i data-lucide="wrench" style="width:24px;height:24px;"></i><span data-i18n="cli_step_workshop">TALLER</span></div>
+            <div id="step3" class="step"><i data-lucide="check-circle" style="width:24px;height:24px;"></i><span data-i18n="cli_step_ready">LISTO</span></div>
+        </div>
+        <div class="progress-bar-bg"><div id="bar" class="progress-bar-fill"></div></div>
+
+        <div class="info-card">
+            <div class="label" data-i18n="cli_label_owner">Propietario</div>
+            <div id="nombreCli" class="value">---</div>
+
+            <div class="label" data-i18n="cli_label_vehicle">Vehículo</div>
+            <div id="infoCoche" class="value">---</div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:15px;">
+                <div>
+                    <div class="label" data-i18n="cli_label_mechanic">Mecánico</div>
+                    <div id="txtMecanico" class="value" style="font-size:1rem;">---</div>
+                </div>
+                <div>
+                    <div class="label" data-i18n="cli_label_status">Estado</div>
+                    <div id="txtAveria" class="value" style="font-size:1rem;">---</div>
+                </div>
+            </div>
+
+            <div class="label" data-i18n="cli_label_notes">Observaciones del taller</div>
+            <div id="txtDesc" class="value" style="font-size:1rem;font-weight:400;margin-bottom:0;">---</div>
+        </div>
+
+        <p id="fechaUpdate" style="font-size:0.85rem;color:var(--text-muted);"></p>
+    </div>
+</div>
+
+<script>
+    const SB_URL = "https://zossesahdnxkreicvoee.supabase.co";
+    const SB_KEY = "sb_publishable_R2zz42mhau3LoawEekN98g_4bS3BZpQ";
+    const _supabase = supabase.createClient(SB_URL, SB_KEY);
+    const SECRET_KEY = "Gar2026@@@1";
+
+    function encryptSensitiveValue(value) {
+        const raw = String(value ?? "").trim();
+        if(!raw) return "";
+        return CryptoJS.AES.encrypt(raw, SECRET_KEY).toString();
+    }
+
+    function decryptSensitiveValue(value) {
+        const raw = String(value ?? "").trim();
+        if(!raw) return "";
+        try {
+            const bytes = CryptoJS.AES.decrypt(raw, SECRET_KEY);
+            const plain = bytes.toString(CryptoJS.enc.Utf8);
+            return plain || raw;
+        } catch(_) {
+            return raw;
+        }
+    }
+
+    async function buscarRegistroPorDniPlano(dni) {
+        const normalizedDni = String(dni ?? "").trim().toUpperCase();
+        if(!normalizedDni) return { data: null, error: null };
+        const { data, error } = await _supabase
+            .from("vista_reparaciones_completa")
+            .select("*")
+            .order("fecha_entrada", { ascending: false });
+        if(error) return { data: null, error };
+        const registro = (data || []).find(row => decryptSensitiveValue(row?.dni_cif).toUpperCase() === normalizedDni) || null;
+        return { data: registro, error: null };
+    }
+
+    function looksLikeMatricula(term) {
+        const value = String(term ?? "").trim().toUpperCase().replace(/\s+/g, "");
+        if(!value) return false;
+
+        // ── Excluir documentos de identidad PRIMERO ──────────────────
+        // DNI/NIF: 7-9 dígitos + 1 letra al final (ej: 12345678A, 123456789A)
+        if(/^\d{7,9}[A-Z]$/.test(value)) return false;
+        // NIE: X, Y o Z + 7 dígitos + 1 letra (ej: X1234567L)
+        if(/^[XYZ]\d{7}[A-Z]$/.test(value)) return false;
+        // CIF: letra + 7 dígitos + letra o dígito (ej: A1234567B)
+        if(/^[A-Z]\d{7}[A-Z\d]$/.test(value)) return false;
+        // Secuencias largas de dígitos con letra al final → documento
+        if(/^\d{6,}[A-Z]{1,2}$/.test(value)) return false;
+
+        // ── Patrones de matrícula española ───────────────────────────
+        const hasLetters = /[A-Z]/.test(value);
+        const hasDigits  = /\d/.test(value);
+        return /^\d{4}[A-Z]{3}$/.test(value) ||
+               /^[A-Z]{1,3}\d{3,5}[A-Z]{0,4}$/.test(value) ||
+               /^[A-Z]{2}\d{4}[A-Z]{2}$/.test(value) ||
+               (hasLetters && hasDigits && value.length >= 5 && value.length <= 8);
+    }
+
+    // ── I18N ────────────────────────────────────────────────────────
+    const SUPPORTED_LANGS = ["es", "en", "fr"];
+    const LOCALE_MAP = { es: "es-ES", en: "en-GB", fr: "fr-FR" };
+
+    // Fallback local — misma fuente que index.html pero solo las claves necesarias aquí
+    const I18N_FALLBACK = {
+        app_title:           { es: "GarageFlow PRO | Area de Cliente", en: "GarageFlow PRO | Customer Area", fr: "GarageFlow PRO | Espace Client" },
+        lang_label:          { es: "IDIOMA",  en: "LANGUAGE", fr: "LANGUE" },
+        cli_refresh_title:   { es: "Recargar", en: "Reload", fr: "Recharger" },
+        cli_subtitle:        { es: "Consulta el estado de tu vehículo", en: "Check your vehicle status", fr: "Vérifiez l'état de votre véhicule" },
+        cli_input_ph:        { es: "Matrícula o DNI", en: "Plate or ID", fr: "Immatriculation ou ID" },
+        cli_btn_search:      { es: "Consultar", en: "Check", fr: "Vérifier" },
+        cli_not_found:       { es: "No se han encontrado datos.", en: "No data found.", fr: "Aucune donnée trouvée." },
+        cli_step_reception:  { es: "RECEPCIÓN", en: "RECEPTION", fr: "RÉCEPTION" },
+        cli_step_workshop:   { es: "TALLER", en: "WORKSHOP", fr: "ATELIER" },
+        cli_step_ready:      { es: "LISTO", en: "READY", fr: "PRÊT" },
+        cli_label_owner:     { es: "Propietario", en: "Owner", fr: "Propriétaire" },
+        cli_label_vehicle:   { es: "Vehículo", en: "Vehicle", fr: "Véhicule" },
+        cli_label_mechanic:  { es: "Mecánico", en: "Mechanic", fr: "Mécanicien" },
+        cli_label_status:    { es: "Estado", en: "Status", fr: "État" },
+        cli_label_notes:     { es: "Observaciones del taller", en: "Workshop notes", fr: "Notes de l'atelier" },
+        cli_assigning:       { es: "Asignando...", en: "Assigning...", fr: "En cours..." },
+        cli_no_notes:        { es: "Sin observaciones.", en: "No notes.", fr: "Aucune note." },
+        cli_updated:         { es: "Actualizado el", en: "Updated on", fr: "Mis à jour le" },
+        db_estado_1:         { es: "Recibido", en: "Received", fr: "Recu" },
+        db_estado_2:         { es: "Revisado", en: "Reviewed", fr: "Verifie" },
+        db_estado_3:         { es: "En proceso", en: "In progress", fr: "En cours" },
+        db_estado_4:         { es: "Peticion de repuesto", en: "Parts requested", fr: "Demande de piece" },
+        db_estado_5:         { es: "Listo para recoger", en: "Ready for pickup", fr: "Pret a recuperer" },
+        db_estado_6:         { es: "Entregado", en: "Delivered", fr: "Livre" },
+        db_estado_7:         { es: "Pagado", en: "Paid", fr: "Paye" },
+    };
+
+    window.currentLang = localStorage.getItem("garageflow_lang") || "es";
+    window.i18nDb = {};
+
+    function getLocale() { return LOCALE_MAP[window.currentLang] || LOCALE_MAP.es; }
+
+    function actualizarBanderaIdioma(lang = window.currentLang) {
+        const flag = document.getElementById("language-flag");
+        if(flag) flag.className = `language-flag flag-${SUPPORTED_LANGS.includes(lang) ? lang : "es"}`;
+    }
+
+    function trEstado(id, fallback = "") {
+        return id ? t(`db_estado_${id}`, {}, fallback || "") : (fallback || "---");
+    }
+
+    function t(key, vars = {}, fallback = "") {
+        const entry = window.i18nDb[key] || I18N_FALLBACK[key];
+        let text = "";
+        if(entry && typeof entry === "object") text = entry[window.currentLang] || entry.es || "";
+        else if(typeof entry === "string") text = entry;
+        if(!text) text = fallback || key;
+        return text.replace(/\{(\w+)\}/g, (_, name) => vars[name] != null ? String(vars[name]) : "");
+    }
+
+    async function cargarDiccionarioSupabase() {
+        try {
+            const { data, error } = await _supabase.from("diccionario").select("clave, es, en, fr");
+            if(error) throw error;
+            window.i18nDb = {};
+            (data || []).forEach(row => {
+                window.i18nDb[row.clave] = { es: row.es || "", en: row.en || "", fr: row.fr || "" };
+            });
+        } catch(err) {
+            console.warn("Diccionario remoto no disponible:", err?.message || err);
+            window.i18nDb = {};
+        }
+    }
+
+    function aplicarTraduccionesEstaticas() {
+        document.documentElement.lang = window.currentLang;
+        document.title = t("app_title", {}, "GarageFlow PRO | Area de Cliente");
+
+        const langSelect = document.getElementById("language-select");
+        if(langSelect && langSelect.value !== window.currentLang) langSelect.value = window.currentLang;
+        actualizarBanderaIdioma(window.currentLang);
+
+        // Procesar data-i18n (texto)
+        document.querySelectorAll("[data-i18n]").forEach(el => {
+            const key = el.getAttribute("data-i18n");
+            const val = t(key);
+            if(val) el.textContent = val;
+        });
+
+        // Procesar data-i18n-placeholder
+        document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+            const key = el.getAttribute("data-i18n-placeholder");
+            const val = t(key);
+            if(val) el.placeholder = val;
+        });
+
+        // Procesar data-i18n-title
+        document.querySelectorAll("[data-i18n-title]").forEach(el => {
+            const key = el.getAttribute("data-i18n-title");
+            const val = t(key);
+            if(val) el.title = val;
+        });
+    }
+
+    async function cambiarIdioma(lang) {
+        if(!SUPPORTED_LANGS.includes(lang)) lang = "es";
+        window.currentLang = lang;
+        localStorage.setItem("garageflow_lang", lang);
+        aplicarTraduccionesEstaticas();
+    }
+
+    // ── BÚSQUEDA ─────────────────────────────────────────────────────
+    async function buscarCoche() {
+        const val = document.getElementById("userInput").value.trim().toUpperCase();
+        const normalizedVal = val.replace(/\s+/g, "");
+        const errorTxt = document.getElementById("errorTxt");
+        const resultCard = document.getElementById("result-card");
+        const bar = document.getElementById("bar");
+
+        if(!val) return;
+
+        const { data, error } = await _supabase
+            .from("vista_reparaciones_completa")
+            .select("*")
+            .or(`matricula.eq.${val},dni_cif.eq.${val}`)
+            .order("fecha_entrada", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        if(error || !data) {
+            errorTxt.style.display = "block";
+            resultCard.style.display = "none";
+            return;
+        }
+
+        errorTxt.style.display = "none";
+        resultCard.style.display = "block";
+
+        document.getElementById("nombreCli").innerText  = data.cliente || "---";
+        document.getElementById("infoCoche").innerText  = `${data.marca || ""} ${data.modelo || ""} (${data.matricula || ""})`.trim();
+        document.getElementById("txtMecanico").innerText = data.nombre_mecanico || t("cli_assigning", {}, "Asignando...");
+        const estadoRaw = data.estado_actual || data.estado || "---";
+        const estadoId  = parseInt(data.id_estado_vehiculo);
+        document.getElementById("txtAveria").innerText = estadoId
+            ? t(`db_estado_${estadoId}`, {}, estadoRaw)
+            : estadoRaw;
+        document.getElementById("txtDesc").innerText    = data.descripcion || t("cli_no_notes", {}, "Sin observaciones.");
+        document.getElementById("fechaUpdate").innerText = t("cli_updated", {}, "Actualizado el") + " " + new Date().toLocaleDateString(getLocale());
+
+        // Reaplicar etiquetas traducidas en el resultado
+        aplicarTraduccionesEstaticas();
+
+        // ── LÓGICA DE PASOS ──────────────────────────────────────────
+        const s1 = document.getElementById("step1");
+        const s2 = document.getElementById("step2");
+        const s3 = document.getElementById("step3");
+
+        [s1, s2, s3].forEach(s => { s.classList.remove("active","completed"); s.style.opacity = "0.3"; });
+        bar.style.background = "var(--blue)";
+
+        const estadoTexto = estadoRaw.toUpperCase();
+        let porcentaje = 10;
+
+        if(estadoTexto.includes("ENTREGADO") || estadoTexto.includes("LISTO") || estadoTexto.includes("PAGADO") ||
+           estadoTexto.includes("DELIVERED") || estadoTexto.includes("READY") || estadoTexto.includes("LIVRÉ")) {
+            s1.classList.add("completed"); s2.classList.add("completed");
+            s1.style.opacity = "1"; s2.style.opacity = "1";
+            s3.classList.add("active"); s3.style.opacity = "1";
+            porcentaje = 100;
+            bar.style.background = "var(--accent)";
+        } else if(estadoId === 1 || estadoTexto.includes("RECIBIDO") || estadoTexto.includes("RECEIVED") || estadoTexto.includes("REÇU")) {
+            s1.classList.add("active"); s1.style.opacity = "1";
+            porcentaje = 25;
+        } else {
+            s1.classList.add("completed"); s1.style.opacity = "1";
+            s2.classList.add("active"); s2.style.opacity = "1";
+            porcentaje = 65;
+        }
+
+        setTimeout(() => { bar.style.width = porcentaje + "%"; }, 100);
+        lucide.createIcons();
+    }
+
+    // ── INIT ─────────────────────────────────────────────────────────
+
+    async function resolverEstadoVehiculo(data) {
+        let estadoId = Number.parseInt(data.id_estado_vehiculo, 10);
+        const estadoRaw = data.estado_actual || data.estado || "---";
+
+        if(!estadoId) {
+            const idRegistro = data.id_reparacion || data.id;
+            if(idRegistro) {
+                const { data: parte } = await _supabase
+                    .from("tablaGarageFlow")
+                    .select("id_estado_vehiculo")
+                    .eq("id", idRegistro)
+                    .maybeSingle();
+                if(parte?.id_estado_vehiculo) estadoId = Number.parseInt(parte.id_estado_vehiculo, 10);
+            }
+        }
+
+        return {
+            estadoId,
+            estadoRaw,
+            estadoTraducido: trEstado(estadoId, estadoRaw)
+        };
+    }
+
+    async function buscarCoche() {
+        const val = document.getElementById("userInput").value.trim().toUpperCase();
+        const normalizedVal = val.replace(/\s+/g, "");
+        const errorTxt = document.getElementById("errorTxt");
+        const resultCard = document.getElementById("result-card");
+        const bar = document.getElementById("bar");
+        if(!val) return;
+
+        const queryBase = _supabase
+            .from("vista_reparaciones_completa")
+            .select("*")
+            .order("fecha_entrada", { ascending: false })
+            .limit(1);
+
+        let data = null;
+        let error = null;
+
+        if(looksLikeMatricula(val)) {
+            ({ data, error } = await queryBase.eq("matricula", normalizedVal).maybeSingle());
+        } else {
+            ({ data, error } = await buscarRegistroPorDniPlano(val));
+        }
+
+        if(error || !data) {
+            errorTxt.style.display = "block";
+            resultCard.style.display = "none";
+            return;
+        }
+
+        errorTxt.style.display = "none";
+        resultCard.style.display = "block";
+
+        const { estadoId, estadoRaw, estadoTraducido } = await resolverEstadoVehiculo(data);
+
+        document.getElementById("nombreCli").innerText = data.cliente || "---";
+        document.getElementById("infoCoche").innerText = `${data.marca || ""} ${data.modelo || ""} (${data.matricula || ""})`.trim();
+        document.getElementById("txtMecanico").innerText = data.nombre_mecanico || t("cli_assigning", {}, "Asignando...");
+        document.getElementById("txtAveria").innerText = estadoTraducido;
+        document.getElementById("txtDesc").innerText = data.descripcion || t("cli_no_notes", {}, "Sin observaciones.");
+        document.getElementById("fechaUpdate").innerText = t("cli_updated", {}, "Actualizado el") + " " + new Date().toLocaleDateString(getLocale());
+
+        aplicarTraduccionesEstaticas();
+
+        const s1 = document.getElementById("step1");
+        const s2 = document.getElementById("step2");
+        const s3 = document.getElementById("step3");
+        [s1, s2, s3].forEach(s => { s.classList.remove("active","completed"); s.style.opacity = "0.3"; });
+        bar.style.background = "var(--blue)";
+
+        const estadoTexto = (estadoTraducido || estadoRaw || "---").toUpperCase();
+        let porcentaje = 10;
+
+        if (
+            estadoId === 5 || estadoId === 6 || estadoId === 7 ||
+            estadoTexto.includes("ENTREGADO") || estadoTexto.includes("LISTO") || estadoTexto.includes("PAGADO") ||
+            estadoTexto.includes("DELIVERED") || estadoTexto.includes("READY") || estadoTexto.includes("LIVR")
+        ) {
+            s1.classList.add("completed"); s2.classList.add("completed");
+            s1.style.opacity = "1"; s2.style.opacity = "1";
+            s3.classList.add("active"); s3.style.opacity = "1";
+            porcentaje = 100;
+            bar.style.background = "var(--accent)";
+        } else if (
+            estadoId === 1 ||
+            estadoTexto.includes("RECIBIDO") || estadoTexto.includes("RECEIVED") || estadoTexto.includes("RECU")
+        ) {
+            s1.classList.add("active"); s1.style.opacity = "1";
+            porcentaje = 25;
+        } else {
+            s1.classList.add("completed"); s1.style.opacity = "1";
+            s2.classList.add("active"); s2.style.opacity = "1";
+            porcentaje = 65;
+        }
+
+        setTimeout(() => { bar.style.width = porcentaje + "%"; }, 100);
+        lucide.createIcons();
+    }
+
+    (async () => {
+        await cargarDiccionarioSupabase();
+        aplicarTraduccionesEstaticas();
+        lucide.createIcons();
+    })();
+</script>
+</body>
+</html>
